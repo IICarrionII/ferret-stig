@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" role="img" aria-label="Fritz the Ferret">
+  <title>Fritz the Ferret</title>
+  <!-- ears -->
+  <g>
+    <circle cx="62" cy="68" r="25" fill="#A8672F"/>
+    <circle cx="194" cy="68" r="25" fill="#A8672F"/>
+    <circle cx="66" cy="72" r="13" fill="#F3B6A4"/>
+    <circle cx="190" cy="72" r="13" fill="#F3B6A4"/>
+  </g>
+  <!-- head -->
+  <path d="M128 40C176 40 208 74 210 116C212 150 196 178 170 198C156 210 142 216 128 216C114 216 100 210 86 198C60 178 44 150 46 116C48 74 80 40 128 40Z" fill="#C98546"/>
+  <!-- cream cheeks + muzzle -->
+  <path d="M128 118C162 118 190 138 190 164C190 190 160 214 128 214C96 214 66 190 66 164C66 138 94 118 128 118Z" fill="#FBEBD3"/>
+  <!-- bandit mask -->
+  <path d="M60 100C78 92 108 96 118 108C126 118 120 134 106 140C90 146 70 150 54 146C46 136 48 110 60 100Z" fill="#4A2E20"/>
+  <path d="M196 100C178 92 148 96 138 108C130 118 136 134 150 140C166 146 186 150 202 146C210 136 208 110 196 100Z" fill="#4A2E20"/>
+  <!-- forehead blaze -->
+  <path d="M128 46C135 46 138 68 136 90C135 104 132 116 128 126C124 116 121 104 120 90C118 68 121 46 128 46Z" fill="#FBEBD3"/>
+  <!-- eyes -->
+  <circle cx="91" cy="118" r="12" fill="#141414"/>
+  <circle cx="165" cy="118" r="12" fill="#141414"/>
+  <circle cx="95.5" cy="113.5" r="4.5" fill="#fff"/>
+  <circle cx="169.5" cy="113.5" r="4.5" fill="#fff"/>
+  <!-- nose + mouth -->
+  <path d="M115 150C115 144 141 144 141 150C141 156 133 162 128 163C123 162 115 156 115 150Z" fill="#E07C7C"/>
+  <path d="M128 163V170M128 170C124 178 115 178 111 172M128 170C132 178 141 178 145 172" stroke="#4A2E20" stroke-width="3.5" fill="none" stroke-linecap="round"/>
+  <!-- whiskers -->
+  <g stroke="#8A6A55" stroke-width="2.5" stroke-linecap="round" opacity=".7">
+    <path d="M100 162L58 154M100 168L54 170M102 174L60 186"/>
+    <path d="M156 162L198 154M156 168L202 170M154 174L196 186"/>
+  </g>
+  <!-- badge -->
+  <g transform="translate(150 168)">
+    <path d="M38 0L72 12V38C72 60 56 74 38 82C20 74 4 60 4 38V12Z" fill="#1B2A41" stroke="#fff" stroke-width="5" stroke-linejoin="round"/>
+    <path d="M22 40L34 52L56 28" stroke="#E8A33D" stroke-width="8" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+</svg>

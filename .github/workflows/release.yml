@@ -1,0 +1,47 @@
+name: Release
+# Builds Ferret-vX.Y.Z.zip and publishes a GitHub release.
+# Run it from the Actions tab (Run workflow), or push a tag like v2.1.0.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version to release (e.g. 2.1.0)
+        required: true
+        default: 2.1.0
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Work out the version
+        id: v
+        run: |
+          V="${{ github.event.inputs.version }}"
+          if [ -z "$V" ]; then V="${GITHUB_REF_NAME#v}"; fi
+          echo "version=$V" >> "$GITHUB_OUTPUT"
+      - name: Check Ferret.html matches its source
+        run: |
+          python3 dev/test/make_fixtures.py
+          python3 dev/build/build.py
+          cmp dev/dist/Ferret.html Ferret.html
+      - name: Build the zip
+        run: |
+          N="Ferret-v${{ steps.v.outputs.version }}"
+          mkdir -p "out/$N"
+          git archive HEAD Ferret.html README.md LICENSE CHANGELOG.md SECURITY.md cli samples brand docs | tar -x -C "out/$N"
+          cd out && zip -qr -X "$N.zip" "$N"
+          sha256sum "$N.zip" | tee "$N.zip.sha256"
+          { cat ../.github/release-notes.md; echo; echo "### Verify the download"; echo "SHA-256 of \`$N.zip\`:"; echo '```'; cut -d' ' -f1 "$N.zip.sha256"; echo '```'; } > notes.md
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          V="${{ steps.v.outputs.version }}"
+          gh release create "v$V" "out/Ferret-v$V.zip" "out/Ferret-v$V.zip.sha256" \
+            --title "Ferret $V" --notes-file out/notes.md --target "${{ github.sha }}"

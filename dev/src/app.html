@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; frame-src blob: data:; connect-src 'none'">
+<title>Ferret · STIG Checklist Merge &amp; Review</title>
+<link rel="icon" href="{{FAVICON}}">
+<style>{{CSS}}</style>
+</head>
+<body>
+<div class="app">
+  <aside class="side">
+    <div class="brand">{{ICON}}<div><b>Ferret</b><span>STIG merge &amp; review</span></div></div>
+    <nav class="nav">
+      <button data-go="home" class="on"><span class="ico">&#8962;</span><span class="lbl">Home</span></button>
+      <h4>Monthly cycle</h4>
+      <button data-go="opens"><span class="num">1</span><span class="lbl">Pull the opens</span></button>
+      <button data-go="work"><span class="num">2</span><span class="lbl">Work the findings</span></button>
+      <button data-go="recheck"><span class="num">3</span><span class="lbl">Merge back</span></button>
+      <h4>Scans &amp; releases</h4>
+      <button data-go="merge"><span class="ico">&#8645;</span><span class="lbl">Full scan / new release</span></button>
+      <button data-go="batch"><span class="ico">&#9638;</span><span class="lbl">Batch merge</span></button>
+      <button data-go="convert"><span class="ico">&#8644;</span><span class="lbl">Convert CKL / CKLB</span></button>
+      <h4>Info</h4>
+      <button data-go="help"><span class="ico">?</span><span class="lbl">Help</span></button>
+    </nav>
+    <div class="side-foot"><span>v{{VERSION}} · offline</span><button id="theme" title="Toggle dark mode">&#9680; Theme</button></div>
+  </aside>
+
+  <main class="main">
+    <!-- HOME -->
+    <section class="page on" id="p-home">
+      <div class="hero">
+        {{MASCOT}}
+        <div>
+          <h1>Hi, I'm Fritz. Let's ferret out what changed.</h1>
+          <p>Ferret merges, filters and reviews DISA STIG checklists so the monthly assessment is "re-check only what was failing." Everything runs right here in your browser: no install, no internet, nothing leaves this computer. Works with STIG Viewer 2 <b>.ckl</b> and STIG Viewer 3 <b>.cklb</b> files.</p>
+          <button class="btn primary big" data-go="opens">Start the monthly cycle &rarr;</button>
+          <button class="btn big" data-demo>Try it with sample files</button>
+          <button class="btn big" id="tour-open">Take the 1-minute tour</button>
+        </div>
+      </div>
+      <h3>The monthly cycle</h3>
+      <div class="steps">
+        <div class="step" data-go="opens"><div class="k">Step 1</div><b>Pull the opens</b><p>Strip last month's checklist down to the Open and Not Reviewed rules. Work 22 rules instead of 300.</p></div>
+        <div class="step" data-go="work"><div class="k">Step 2</div><b>Work the findings</b><p>Set statuses and write comments right here, or in STIG Viewer if you prefer.</p></div>
+        <div class="step" data-go="recheck"><div class="k">Step 3</div><b>Merge back</b><p>Fold your answers into the full checklist. Untouched rules keep last month's answers. Get a delta report.</p></div>
+      </div>
+      <h3>Other jobs</h3>
+      <div class="steps">
+        <div class="step" data-go="merge"><div class="k">Scan</div><b>Full scan or new STIG release</b><p>Merge a fresh SCAP / Evaluate-STIG scan, or carry your answers into a blank checklist for a new release.</p></div>
+        <div class="step" data-go="batch"><div class="k">Many hosts</div><b>Batch merge</b><p>Drop a stack of old and new checklists. Ferret pairs them by host and merges them all into one zip.</p></div>
+        <div class="step" data-go="convert"><div class="k">Formats</div><b>Convert CKL &harr; CKLB</b><p>Move between STIG Viewer 2 and STIG Viewer 3 formats without losing comments.</p></div>
+      </div>
+    </section>
+
+    <!-- STEP 1 -->
+    <section class="page" id="p-opens">
+      <h1>Step 1 · Pull the opens</h1>
+      <p class="lead">Drop last month's completed checklist. Ferret builds a small working checklist with only the rules that still need attention. It is a working file, not a deliverable: always merge it back in step 3.</p>
+      <div class="tip"><div class="tip-m">{{MASCOT}}</div><div><b>Fritz says:</b> drop last month's <i>completed</i> checklist below, leave the filters as they are and click <b>Build worklist</b>. No checklist handy? <a href="#" data-demo>Use the sample files</a>.</div><button class="tip-x" title="Hide tips">&times;</button></div>
+      <div class="panel">
+        <div id="slot-opens-src"></div>
+        <div class="opts">
+          <div class="grp"><span>Keep</span>
+            <label class="pill"><input type="checkbox" name="op-st" value="Open" checked>Open</label>
+            <label class="pill"><input type="checkbox" name="op-st" value="Not_Reviewed" checked>Not Reviewed</label>
+            <label class="pill"><input type="checkbox" name="op-st" value="NotAFinding">Not a Finding</label>
+            <label class="pill"><input type="checkbox" name="op-st" value="Not_Applicable">Not Applicable</label>
+          </div>
+          <div class="grp"><span>Severity</span>
+            <label class="pill"><input type="checkbox" name="op-cat" value="CAT I" checked>CAT I</label>
+            <label class="pill"><input type="checkbox" name="op-cat" value="CAT II" checked>CAT II</label>
+            <label class="pill"><input type="checkbox" name="op-cat" value="CAT III" checked>CAT III</label>
+          </div>
+        </div>
+        <div class="actions"><button class="btn primary big" id="run-opens">Build worklist</button></div>
+      </div>
+      <div class="result" id="res-opens"></div>
+    </section>
+
+    <!-- STEP 2 -->
+    <section class="page wide" id="p-work">
+      <div class="wk-top">
+        <h1>Step 2 · Work the findings</h1>
+        <div class="wk-file" id="wk-file">No checklist open</div>
+        <div style="margin-left:auto;display:flex;gap:8px;flex-wrap:wrap">
+          <button class="btn sm" id="wk-open">Open checklist…</button>
+          <button class="btn sm primary" id="wk-save" disabled>Save checklist</button>
+          <button class="btn sm" id="wk-csv" disabled>Worklist CSV</button>
+          <button class="btn sm" id="wk-poam" disabled>POA&amp;M CSV</button>
+          <button class="btn sm" id="wk-back" disabled>Merge back &rarr;</button>
+          <input type="file" id="wk-input" accept=".ckl,.cklb,.xml,.json" hidden>
+        </div>
+      </div>
+      <div class="wk-bar" id="wk-bar" hidden>
+        <input type="search" id="wk-q" placeholder="Search  ( / )">
+        <select id="wk-st"><option value="">All statuses</option><option value="Open">Open</option><option value="NotAFinding">Not a Finding</option><option value="Not_Applicable">Not Applicable</option><option value="Not_Reviewed">Not Reviewed</option><option value="edited">Edited this session</option></select>
+        <select id="wk-cat"><option value="">All CATs</option><option>CAT I</option><option>CAT II</option><option>CAT III</option></select>
+        <span class="bulk">Set all <b id="wk-n">0</b> shown to
+          <select id="wk-bulk-st"><option value="">…</option><option value="Open">Open</option><option value="NotAFinding">Not a Finding</option><option value="Not_Applicable">Not Applicable</option><option value="Not_Reviewed">Not Reviewed</option></select>
+          <button class="btn sm" id="wk-bulk">Apply</button></span>
+        <div class="wk-sum" id="wk-sum"></div>
+      </div>
+      <div class="wk-body">
+        <div class="wk-list" id="wk-list" hidden></div>
+        <div class="wk-detail" id="wk-detail">
+          <div class="empty" id="wk-empty">{{MASCOT}}<div><b>Drop a .ckl or .cklb here, or click "Open checklist".</b></div><div style="margin-top:6px">Usually you get here from Step 1 with your worklist already open. <a href="#" data-demo-work>Open a sample worklist</a>.</div>
+            <div style="margin-top:6px">Keys: <kbd class="k">J</kbd>/<kbd class="k">K</kbd> next/previous, <kbd class="k">1</kbd>–<kbd class="k">4</kbd> set status, <kbd class="k">/</kbd> search, <kbd class="k">Ctrl</kbd>+<kbd class="k">S</kbd> save.</div></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- STEP 3 -->
+    <section class="page" id="p-recheck">
+      <h1>Step 3 · Merge back</h1>
+      <p class="lead">Fold the worked opens back into the full checklist. Only the rules you re-checked are updated; everything else keeps last month's status, details and comments. You get a complete, submittable checklist plus a delta report.</p>
+      <div class="tip"><div class="tip-m">{{MASCOT}}</div><div><b>Fritz says:</b> the full checklist goes on the <b>left</b>, the small worked file on the <b>right</b>. If you came from step 2, both are already filled in. Just click <b>Merge back</b>.</div><button class="tip-x" title="Hide tips">&times;</button></div>
+      <div class="panel">
+        <div class="row"><div id="slot-re-old"></div><div id="slot-re-new"></div></div>
+        <div class="opts"><div class="grp"><span>Save as</span>
+          <select id="re-fmt"><option value="same">Same format as full checklist</option><option value="ckl">.ckl (STIG Viewer 2)</option><option value="cklb">.cklb (STIG Viewer 3)</option></select></div></div>
+        <div class="actions"><button class="btn primary big" id="run-recheck">Merge back</button></div>
+      </div>
+      <div class="result" id="res-recheck"></div>
+    </section>
+
+    <!-- FULL MERGE -->
+    <section class="page" id="p-merge">
+      <h1>Full scan / new STIG release</h1>
+      <p class="lead">Merge a fresh scan (SCAP, Evaluate-STIG) or a new release of the STIG against last month's checklist so you don't retype a year of justifications. <b>New status wins, old comments carry forward.</b> Rules are matched by Vuln ID, then STIG ID, then Rule ID, so renumbered rules still line up.</p>
+      <div class="tip"><div class="tip-m">{{MASCOT}}</div><div><b>Fritz says:</b> use this when you ran a fresh SCAP or Evaluate-STIG scan, or when DISA released a new version of the STIG. If the new checklist is blank, I tick "new STIG release" for you. <a href="#" data-demo>Use the sample files</a>.</div><button class="tip-x" title="Hide tips">&times;</button></div>
+      <div class="panel">
+        <div class="row"><div id="slot-m-old"></div><div id="slot-m-new"></div></div>
+        <div class="opts">
+          <label><input type="checkbox" id="m-carry"> <span><b>New STIG release with a blank checklist:</b> keep my old status when the new checklist says Not Reviewed</span></label>
+        </div>
+        <div class="opts">
+          <div class="grp"><span>Save as</span><select id="m-fmt"><option value="same">Same format as new checklist</option><option value="ckl">.ckl (STIG Viewer 2)</option><option value="cklb">.cklb (STIG Viewer 3)</option></select></div>
+          <label><input type="checkbox" id="m-changes"> Report shows changed rules only</label>
+        </div>
+        <div class="actions"><button class="btn primary big" id="run-merge">Merge</button></div>
+      </div>
+      <div class="result" id="res-merge"></div>
+    </section>
+
+    <!-- BATCH -->
+    <section class="page" id="p-batch">
+      <h1>Batch merge</h1>
+      <p class="lead">Merge many hosts at once. Drop all of last month's checklists on the left and all of this month's on the right. Ferret pairs them by host name and STIG (then by file name), merges each pair, and gives you one zip with every merged checklist, a report per host and a combined report.</p>
+      <div class="tip"><div class="tip-m">{{MASCOT}}</div><div><b>Fritz says:</b> select all your hosts' files at once (Ctrl+A in the file picker). I pair them by host name, so file names don't need to match. <a href="#" data-demo>Use the sample files</a>.</div><button class="tip-x" title="Hide tips">&times;</button></div>
+      <div class="panel">
+        <div class="row"><div id="slot-b-old"></div><div id="slot-b-new"></div></div>
+        <div class="opts">
+          <div class="grp"><span>Mode</span>
+            <select id="b-mode"><option value="full">Full scan merge (new status wins)</option><option value="carry">New STIG release (keep old status when new is Not Reviewed)</option><option value="partial">Monthly merge back (new files are worked opens)</option></select></div>
+          <div class="grp"><span>Save as</span><select id="b-fmt"><option value="same">Same format</option><option value="ckl">.ckl</option><option value="cklb">.cklb</option></select></div>
+        </div>
+        <div id="b-pairs"></div>
+        <div class="actions"><button class="btn primary big" id="run-batch" disabled>Merge all</button></div>
+      </div>
+      <div class="result" id="res-batch"></div>
+    </section>
+
+    <!-- CONVERT -->
+    <section class="page" id="p-convert">
+      <h1>Convert CKL &harr; CKLB</h1>
+      <p class="lead">Convert STIG Viewer 2 checklists (.ckl) to STIG Viewer 3 (.cklb) and back. Statuses, finding details, comments, severity overrides and all rule text are kept. Drop one file or many.</p>
+      <div class="tip"><div class="tip-m">{{MASCOT}}</div><div><b>Fritz says:</b> STIG Viewer 3 uses <b>.cklb</b>, STIG Viewer 2 uses <b>.ckl</b>. Converting keeps every status, comment and override. <a href="#" data-demo>Use the sample files</a>.</div><button class="tip-x" title="Hide tips">&times;</button></div>
+      <div class="panel">
+        <div id="slot-conv"></div>
+        <div class="opts"><div class="grp"><span>Convert to</span><select id="conv-fmt"><option value="auto">The other format</option><option value="ckl">.ckl (STIG Viewer 2)</option><option value="cklb">.cklb (STIG Viewer 3)</option></select></div></div>
+        <div class="actions"><button class="btn primary big" id="run-conv">Convert</button></div>
+      </div>
+      <div class="result" id="res-conv"></div>
+    </section>
+
+    <!-- HELP -->
+    <section class="page" id="p-help">
+      <div class="help">
+        <h1>Help</h1>
+        <p class="lead">Ferret is a single HTML file. Copy it anywhere (a share, a USB stick, an airgapped box) and open it in Edge, Chrome, Firefox or Safari. It makes no network connections; your checklists never leave the computer.</p>
+        <h3>Getting started</h3>
+        <ol>
+          <li><b>Pull the opens.</b> Drop last month's completed checklist on Step 1 and click Build worklist.</li>
+          <li><b>Work the findings.</b> Click "Work them here". Go rule by rule: press <kbd class="k">1</kbd>-<kbd class="k">4</kbd> to set the status, type your finding details and comments, <kbd class="k">J</kbd> for the next rule.</li>
+          <li><b>Merge back.</b> Click "Merge back", then the big Merge back button. Download the merged checklist and the report.</li>
+          <li><b>Submit</b> the merged checklist (not the small worklist) and attach the report to your monthly write-up.</li>
+        </ol>
+        <p>Want to practice first? <a href="#" data-demo>Load the sample files</a> or <a href="#" id="tour-help">replay the tour</a>. The Quick Start guide (PDF) is in the <code>docs</code> folder.</p>
+        <h3>Merge rules</h3>
+        <table class="t"><tr><th>Field</th><th>Full scan merge</th><th>Monthly merge back</th></tr>
+          <tr><td>Status</td><td>New, always (or old, if you tick "new STIG release" and new is Not Reviewed)</td><td>Re-checked file, for the rules in it</td></tr>
+          <tr><td>Finding details, comments</td><td>New if not blank, otherwise old</td><td>Re-checked if not blank, otherwise kept</td></tr>
+          <tr><td>Severity override + justification</td><td>New if not blank, otherwise old</td><td>Re-checked if not blank, otherwise kept</td></tr></table>
+        <h3>How rules are matched</h3>
+        <p>1. Vuln ID (<code>V-253254</code>) &nbsp; 2. STIG ID (<code>WN11-AC-000005</code>, survives renumbering) &nbsp; 3. Rule ID without the revision (<code>SV-253254r991589_rule</code> &rarr; <code>SV-253254</code>). Rules matched by a fallback are noted in the report ("Renumbered: was V-…"). When the rule's revision number changed, the report says the rule text was revised so you can re-verify it.</p>
+        <h3>Change categories</h3>
+        <table class="t">
+          <tr><td><span class="tag ok">Fixed</span></td><td>Open &rarr; Not a Finding / Not Applicable</td></tr>
+          <tr><td><span class="tag bad">Regressed</span></td><td>Was closed, now Open</td></tr>
+          <tr><td><span class="tag bad">Newly Open</span></td><td>Not Reviewed (or new) &rarr; Open</td></tr>
+          <tr><td><span class="tag warn">Still Open</span></td><td>Open both times</td></tr>
+          <tr><td><span class="tag info">New Rule</span></td><td>Added by the newer STIG release</td></tr>
+          <tr><td><span class="tag mute">Removed Rule</span></td><td>Dropped by the newer release; reported, not carried into the merged file</td></tr>
+          <tr><td><span class="tag mute">Not Re-checked</span></td><td>Monthly merge back only: carried forward untouched</td></tr>
+        </table>
+        <h3>Safety checks</h3>
+        <p>Ferret warns you when the two checklists are for different host names, when a STIG in one file has no partner in the other, and when the STIG release changed. Your input files are never modified: every result is a new download.</p>
+        <h3>Where do files go?</h3>
+        <p>Results are saved with your browser's normal download. To choose the folder each time, turn on "Ask where to save each file" in your browser's download settings.</p>
+        <h3>Command line</h3>
+        <p>For scripting, the <code>cli</code> folder has PowerShell scripts that run on Windows PowerShell 5.1 and PowerShell 7 (Windows, macOS, Linux). See the README.</p>
+        <h3>About</h3>
+        <p>Ferret v{{VERSION}} is free and open source under the MIT License. Source code, updates and issue reports: <code>github.com/IICarrionII/ferret-stig</code>. Ferret is an independent project, not affiliated with or endorsed by DISA or the Department of Defense. Always review merged checklists before you submit them.</p>
+        <h3>Keyboard shortcuts (Work the findings)</h3>
+        <p><kbd class="k">J</kbd> / <kbd class="k">&darr;</kbd> next rule &nbsp; <kbd class="k">K</kbd> / <kbd class="k">&uarr;</kbd> previous &nbsp; <kbd class="k">1</kbd> Open &nbsp; <kbd class="k">2</kbd> Not a Finding &nbsp; <kbd class="k">3</kbd> Not Applicable &nbsp; <kbd class="k">4</kbd> Not Reviewed &nbsp; <kbd class="k">/</kbd> search &nbsp; <kbd class="k">Ctrl</kbd>+<kbd class="k">S</kbd> save</p>
+      </div>
+    </section>
+  </main>
+</div>
+<div class="toast" id="toast"></div>
+<div class="modal" id="tour" hidden>
+  <div class="modal-box">
+    <div class="modal-m">{{MASCOT}}</div>
+    <div class="modal-body">
+      <div class="tour-slide"><h2>Hi, I'm Fritz!</h2><p>I help you keep STIG checklists up to date without re-checking 300 rules every month. You only re-check what was failing, and I carry everything else forward.</p></div>
+      <div class="tour-slide" hidden><h2>The monthly cycle</h2><p><b>1. Pull the opens</b> from last month's checklist.<br><b>2. Work the findings</b> right here (or in STIG Viewer).<br><b>3. Merge back</b> into the full checklist and get a report of what changed.</p></div>
+      <div class="tour-slide" hidden><h2>Scans, new releases, many hosts</h2><p>Got a fresh scan or a new STIG release? <b>Full scan / new release</b> keeps your comments and justifications. Have a stack of hosts? <b>Batch merge</b> does them all at once.</p></div>
+      <div class="tour-slide" hidden><h2>Your data stays here</h2><p>I'm a single file running in your browser. No install, no internet, no uploads. Your original files are never changed; every result is a new download.</p></div>
+      <div class="tour-nav"><span id="tour-dots"></span><span style="flex:1"></span><button class="btn" id="tour-skip">Skip</button><button class="btn" id="tour-demo" hidden data-demo>Try with sample files</button><button class="btn primary" id="tour-next">Next</button></div>
+    </div>
+  </div>
+</div>
+<script>{{CORE}}</script>
+<script>var FERRET_LOGO = {{LOGO_JSON}};
+var FERRET_SAMPLES = {{SAMPLES_JSON}};</script>
+<script>{{APP}}</script>
+</body>
+</html>

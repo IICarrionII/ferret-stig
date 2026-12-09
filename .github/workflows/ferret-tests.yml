@@ -1,0 +1,48 @@
+name: Ferret tests
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  powershell:
+    name: PowerShell ${{ matrix.shell }} on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-latest, shell: powershell }   # Windows PowerShell 5.1, the airgapped target
+          - { os: windows-latest, shell: pwsh }         # PowerShell 7 on Windows
+          - { os: macos-latest,   shell: pwsh }
+          - { os: ubuntu-latest,  shell: pwsh }
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run Test-Ferret.ps1 (Windows PowerShell 5.1)
+        if: matrix.shell == 'powershell'
+        shell: powershell
+        run: ./cli/tests/Test-Ferret.ps1 -ResultFile ./results.txt
+      - name: Run Test-Ferret.ps1 (PowerShell 7)
+        if: matrix.shell == 'pwsh'
+        shell: pwsh
+        run: ./cli/tests/Test-Ferret.ps1 -ResultFile ./results.txt
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: results-${{ matrix.os }}-${{ matrix.shell }}
+          path: results.txt
+
+  app:
+    name: Ferret.html engine and browser tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm install --no-save @xmldom/xmldom puppeteer-core
+      - run: python3 dev/test/make_fixtures.py
+      - run: node --test dev/test/core.test.js
+      - name: Build matches committed Ferret.html
+        run: python3 dev/build/build.py && cmp dev/dist/Ferret.html Ferret.html
+      - run: node dev/test/e2e.js
+        env: { CHROME_PATH: /usr/bin/google-chrome }

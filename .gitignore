@@ -1,0 +1,5 @@
+node_modules/
+dev/dist/
+dev/test/fixtures/
+cli/tests/Test-Ferret-results*.txt
+results.txt
