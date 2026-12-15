@@ -54,6 +54,7 @@
     var el = document.getElementById(id);
     var self = this;
     this.el = el; this.files = []; this.multi = !!multi; this.label = label; this.hint = hint; this.onChange = onChange;
+    this.generation = 0; this.pending = 0;
     el.classList.add('slot');
     el.addEventListener('click', function (e) {
       if (e.target.closest('.x')) return;
@@ -92,17 +93,48 @@
   Slot.prototype.load = function (fileList) {
     var self = this, files = [].slice.call(fileList || []);
     if (!files.length) return;
-    if (!this.multi) files = files.slice(0, 1);
+    // A replacement supersedes older reads. Multi-file drops are additive until cleared.
+    if (!this.multi) { files = files.slice(0, 1); this.generation++; this.pending = 0; }
+    var generation = this.generation;
+    this.pending++;
+    clearResult(this.el);
+    this.updateBusy();
     Promise.all(files.map(function (f) { return readFile(f).catch(function (e) { return e; }); })).then(function (res) {
+      if (generation !== self.generation) return;
+      self.pending--;
       var good = res.filter(function (r) { return !(r instanceof Error); });
       var bad = res.filter(function (r) { return r instanceof Error; });
       if (bad.length) toast(bad.map(function (b) { return b.message; }).join(' '));
-      if (good.length) self.set(self.multi ? self.files.concat(good) : good);
+      if (good.length) self.applyFiles(self.multi ? self.files.concat(good) : good);
+      else { self.input.value = ''; self.updateBusy(); }
     });
   };
+  // Downloads close over the generated output. Remove them with the report.
+  function clearResult(control) {
+    var out = $('.result', control.closest('.page'));
+    if (!out) return;
+    out.textContent = '';
+    if (out.id === 'res-opens') lastOpens = null;
+  }
+  $$('.page .opts').forEach(function (opts) {
+    opts.addEventListener('change', function () { clearResult(opts); });
+  });
+
+  Slot.prototype.updateBusy = function () {
+    var page = this.el.closest('.page'), run = $('button[id^="run-"]', page);
+    this.el.setAttribute('aria-busy', this.pending ? 'true' : 'false');
+    run.disabled = !!$('.slot[aria-busy="true"]', page) ||
+      (run.id === 'run-batch' && (!batchPairs || !batchPairs.pairs.length));
+  };
   Slot.prototype.set = function (list) {
+    this.generation++; this.pending = 0;
+    this.applyFiles(list);
+  };
+  Slot.prototype.applyFiles = function (list) {
+    clearResult(this.el);
     this.files = list; this.render();
     if (this.onChange) this.onChange(this);
+    this.updateBusy();
   };
   Object.defineProperty(Slot.prototype, 'value', { get: function () { return this.files[0] || null; } });
 
@@ -181,7 +213,7 @@
         '</div><div class="actions"><button class="btn primary" data-a="work">Work them here &rarr;</button><button class="btn" data-a="dl">Download ' + esc(res.name) + '</button><button class="btn" data-a="csv">Worklist CSV</button></div>' +
         '<p style="color:var(--mut);font-size:12.5px;margin:12px 0 0">Prefer STIG Viewer? Download the file, work it there, then use Step 3. The full checklist is already loaded into Step 3 for you.</p></div>' +
         '<div class="panel"><table class="t"><tr><th>Vuln ID</th><th>CAT</th><th>Status</th><th>Rule</th></tr>' +
-        res.kept.map(function (k) { return '<tr><td>' + esc(k.vulnNum) + '</td><td>' + esc(k.cat) + '</td><td><span class="tag st-' + esc(k.status) + '">' + esc(SL[k.status] || k.status) + '</span></td><td>' + esc(k.title) + '</td></tr>'; }).join('') + '</table></div>';
+        res.kept.map(function (k) { return '<tr><td>' + esc(k.vulnNum) + '</td><td>' + esc(k.cat) + '</td><td><span class="tag st-' + esc(k.status) + '">' + esc(SL[k.status] || k.status) + '</span></td><td>' + esc(k.title) + (cl.stigs.length > 1 ? '<br><small>' + esc(k.stig) + '</small>' : '') + '</td></tr>'; }).join('') + '</table></div>';
       out.innerHTML = h;
       out.querySelector('[data-a=dl]').onclick = function () { saveChecklist(res.output, res.name); };
       out.querySelector('[data-a=csv]').onclick = function () { download(F.baseName(res.name) + '.csv', F.toCsv(res.kept, F.WORKLIST_COLS), 'text/csv'); };
@@ -213,7 +245,7 @@
       if (st === 'edited' ? !W.edited.has(r) : st && (r.status || 'Not_Reviewed') !== st) return false;
       if (cat && r.cat !== cat) return false;
       if (q) {
-        var hay = (r.vulnNum + ' ' + r.ruleVer + ' ' + r.ruleId + ' ' + r.title + ' ' + r.comments + ' ' + r.details).toLowerCase();
+        var hay = (r.stig.id + ' ' + r.stig.title + ' ' + r.vulnNum + ' ' + r.ruleVer + ' ' + r.ruleId + ' ' + r.title + ' ' + r.comments + ' ' + r.details).toLowerCase();
         if (hay.indexOf(q) < 0) return false;
       }
       return true;
@@ -229,7 +261,7 @@
 
   function rowHtml(r, i) {
     return '<div class="wk-row' + (i === W.sel ? ' sel' : '') + '" data-i="' + i + '"><div class="v">' + esc(r.vulnNum) + (W.edited.has(r) ? '<span class="dot" title="Edited"></span>' : '') +
-      '</div><div>' + esc(r.cat.replace('CAT ', '')) + '</div><div class="t">' + esc(r.title) + '</div>' +
+      '</div><div>' + esc(r.cat.replace('CAT ', '')) + '</div><div class="t">' + esc(r.title) + (W.cl.stigs.length > 1 ? '<br><small>' + esc(r.stig.id || r.stig.title) + '</small>' : '') + '</div>' +
       '<div class="s"><span class="tag st-' + esc(r.status || 'Not_Reviewed') + '">' + esc(SL[r.status || 'Not_Reviewed']) + '</span></div></div>';
   }
 
@@ -265,7 +297,12 @@
     var d = r.data();
     function ref(title, text, open) { return text ? '<details class="ref"' + (open ? ' open' : '') + '><summary>' + title + '</summary><div class="body">' + esc(text) + '</div></details>' : ''; }
     var st = r.status || 'Not_Reviewed';
-    var h = '<div class="wk-ids"><span class="tag ' + (r.cat === 'CAT I' ? 'bad' : r.cat === 'CAT II' ? 'warn' : 'mute') + '">' + esc(r.cat) + '</span><b>' + esc(r.vulnNum) + '</b><span>' + esc(r.ruleVer) + '</span><span>' + esc(r.ruleId) + '</span>' +
+    function updateCat() {
+      var badge = $('#wk-detail .wk-ids .tag');
+      badge.textContent = r.cat;
+      badge.className = 'tag ' + (r.cat === 'CAT I' ? 'bad' : r.cat === 'CAT II' ? 'warn' : 'mute');
+    }
+    var h = '<div class="wk-ids"><span class="tag"></span><b>' + esc(r.vulnNum) + '</b><span>' + esc(r.ruleVer) + '</span><span>' + esc(r.ruleId) + '</span>' +
       (W.cl.stigs.length > 1 ? '<span>· ' + esc(r.stig.title) + '</span>' : '') + '</div>' +
       '<h2>' + esc(r.title) + '</h2>' +
       '<div class="seg" id="wk-seg">' + F.STATUSES.map(function (s, k) {
@@ -278,11 +315,16 @@
       ref('Discussion', d.Vuln_Discuss) + ref('Check', d.Check_Content, true) + ref('Fix', d.Fix_Text) +
       ref('References', ['Group: ' + (d.Group_Title || ''), (d.CCI_REF || []).length ? 'CCI: ' + d.CCI_REF.join(', ') : '', (d.LEGACY_ID || []).length ? 'Legacy: ' + d.LEGACY_ID.join(', ') : ''].filter(Boolean).join('\n'));
     var det = $('#wk-detail'); det.innerHTML = h; det.scrollTop = 0;
+    updateCat();
     $('#wk-sev').value = r.sevOverride || '';
     $$('#wk-seg button').forEach(function (b) { b.onclick = function () { setStatus(b.getAttribute('data-s')); }; });
     $('#wk-details').oninput = function () { r.details = this.value; markEdited(r); };
     $('#wk-comments').oninput = function () { r.comments = this.value; markEdited(r); };
-    $('#wk-sev').onchange = function () { r.sevOverride = this.value; if (!this.value) r.sevJustification = ''; markEdited(r); refreshRow(W.sel); };
+    $('#wk-sev').onchange = function () {
+      r.sevOverride = this.value;
+      if (!this.value) { r.sevJustification = ''; $('#wk-just').value = ''; }
+      markEdited(r); updateCat(); refreshRow(W.sel);
+    };
     $('#wk-just').oninput = function () { r.sevJustification = this.value; markEdited(r); };
     $$('#wk-detail textarea, #wk-detail input').forEach(function (t) { t.addEventListener('change', function () { refreshRow(W.sel); }); });
   }
@@ -371,14 +413,17 @@
 
   // -------------------------------------------------------- full merge --
 
-  new Slot('slot-m-old', 'OLD checklist (last month)', 'Source of your comments, details and justifications.');
-  new Slot('slot-m-new', 'NEW checklist (scan or new release)', 'Source of the current statuses.', false, function (s) {
-    var cl = s.value, o = slots['slot-m-old'] && slots['slot-m-old'].value;
-    if (cl && o && cl.summary().byStatus.Not_Reviewed === cl.rules.length && !$('#m-carry').checked) {
-      $('#m-carry').checked = true;
-      toast('The new checklist is blank, so "new STIG release" mode is on.');
-    }
-  });
+  var carry = $('#m-carry'), carryManual = false;
+  carry.addEventListener('change', function () { carryManual = true; });
+  function updateReleaseMode() {
+    if (carryManual) return;
+    var cl = slots['slot-m-new'].value;
+    var blank = !!(slots['slot-m-old'].value && cl && cl.summary().byStatus.Not_Reviewed === cl.rules.length);
+    if (blank && !carry.checked) toast('The new checklist is blank, so "new STIG release" mode is on.');
+    carry.checked = blank;
+  }
+  new Slot('slot-m-old', 'OLD checklist (last month)', 'Source of your comments, details and justifications.', false, updateReleaseMode);
+  new Slot('slot-m-new', 'NEW checklist (scan or new release)', 'Source of the current statuses.', false, updateReleaseMode);
   $('#run-merge').onclick = function () {
     var out = $('#res-merge'), o = slots['slot-m-old'].value, n = slots['slot-m-new'].value;
     if (!o || !n) { out.innerHTML = errHtml('Add both checklists first.'); return; }
@@ -395,14 +440,13 @@
   function updatePairs() {
     var olds = slots['slot-b-old'] ? slots['slot-b-old'].files : [], news = slots['slot-b-new'] ? slots['slot-b-new'].files : [];
     var box = $('#b-pairs');
-    if (!olds.length || !news.length) { box.innerHTML = ''; $('#run-batch').disabled = true; batchPairs = null; return; }
+    if (!olds.length || !news.length) { box.innerHTML = ''; batchPairs = null; return; }
     batchPairs = F.pairBatch(olds, news);
     var h = '<h3>' + batchPairs.pairs.length + ' pairs</h3><table class="t"><tr><th>Old</th><th>New</th><th>Matched by</th></tr>' +
       batchPairs.pairs.map(function (p) { return '<tr><td>' + esc(p.old.fileName) + '</td><td>' + esc(p.new.fileName) + '</td><td>' + esc(p.how) + '</td></tr>'; }).join('') + '</table>';
     if (batchPairs.unmatchedNew.length) h += '<div class="msg warn">No partner for: ' + batchPairs.unmatchedNew.map(function (c) { return esc(c.fileName); }).join(', ') + '. They will be skipped.</div>';
     if (batchPairs.unmatchedOld.length) h += '<div class="msg info">Old checklists with no new partner (skipped): ' + batchPairs.unmatchedOld.map(function (c) { return esc(c.fileName); }).join(', ') + '</div>';
     box.innerHTML = h;
-    $('#run-batch').disabled = !batchPairs.pairs.length;
   }
   new Slot('slot-b-old', 'OLD checklists', 'Last month, one per host.', true, updatePairs);
   new Slot('slot-b-new', 'NEW checklists', 'This month\'s scans or worked opens.', true, updatePairs);

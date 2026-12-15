@@ -213,7 +213,7 @@
     },
     remove: function () {
       var arr = this.stig.raw.rules, i = arr.indexOf(this.obj);
-      if (i >= 0) arr.splice(i, 1);
+      if (i >= 0) { arr.splice(i, 1); this.stig.raw.size = arr.length; }
     }
   };
 
@@ -322,14 +322,24 @@
       return a;
     },
     get host() { var a = this.asset; return a.HOST_NAME || a.HOST_FQDN || a.HOST_IP || ''; },
-    get rules() { var out = []; this.stigs.forEach(function (s) { out = out.concat(s.rules); }); return out; },
+    get rules() { var out = []; this.stigs.forEach(function (s) { s.rules.forEach(function (r) { out.push(r); }); }); return out; },
     clone: function () {
       return this.format === 'ckl' ? parseCkl(this.serialize(), this.fileName) : parseCklb(this.serialize(), this.fileName);
     },
     // Remove every rule for which keep(rule) is false.
     filterRules: function (keep) {
       var removed = 0;
-      this.rules.forEach(function (r) { if (!keep(r)) { r.remove(); removed++; } });
+      if (this.format === 'cklb') {
+        // Compact once per STIG instead of searching and splicing for every removal.
+        this.stigs.forEach(function (s) {
+          var kept = s.rules.filter(function (r) { return keep(r); });
+          removed += s.rules.length - kept.length;
+          s.raw.rules = kept.map(function (r) { return r.obj; });
+          s.raw.size = kept.length;
+        });
+      } else {
+        this.rules.forEach(function (r) { if (!keep(r)) { r.remove(); removed++; } });
+      }
       this._load();
       return removed;
     },
@@ -441,11 +451,11 @@
     }
 
     var paired = pairStigs(out.stigs, src.stigs);
-    var usedSrc = [];
+    var usedSrc = new Set();
 
     out.stigs.forEach(function (stig, i) {
       var other = paired[i];
-      if (other) usedSrc.push(other);
+      if (other) usedSrc.add(other);
       var label = stig.label;
       var bench = false;
       if (!other) {
@@ -458,7 +468,7 @@
       stigs.push({ label: label, oldLabel: other ? other.label : '', benchmarkChanged: bench });
 
       var ix = indexRules(other);
-      var matched = [];
+      var matched = new Set();
 
       stig.rules.forEach(function (r) {
         var m = other ? findMatch(ix, r) : null;
@@ -483,7 +493,7 @@
         }
 
         var o = m.rule;
-        matched.push(o);
+        matched.add(o);
 
         if (partial) {
           // r = OLD (in output), o = re-checked NEW
@@ -529,7 +539,7 @@
 
       if (!partial && other) {
         other.rules.forEach(function (o) {
-          if (matched.indexOf(o) >= 0) return;
+          if (matched.has(o)) return;
           rows.push({
             stig: label, vulnNum: o.vulnNum, ruleVer: o.ruleVer, title: o.title, cat: o.cat,
             oldStatus: o.status, newStatus: '', change: 'Removed Rule', matchedBy: '', carried: false,
@@ -541,11 +551,11 @@
 
     if (partial) {
       src.stigs.forEach(function (s) {
-        if (usedSrc.indexOf(s) < 0) warnings.push('Re-checked STIG "' + s.label + '" is not in the full checklist and was ignored.');
+        if (!usedSrc.has(s)) warnings.push('Re-checked STIG "' + s.label + '" is not in the full checklist and was ignored.');
       });
     } else {
       src.stigs.forEach(function (s) {
-        if (usedSrc.indexOf(s) < 0) warnings.push('"' + s.label + '" is in the OLD checklist but not the NEW one; it is not in the merged file.');
+        if (!usedSrc.has(s)) warnings.push('"' + s.label + '" is in the OLD checklist but not the NEW one; it is not in the merged file.');
       });
     }
 
@@ -599,7 +609,9 @@
     if (cl.format === 'ckl') return cl.clone();
     var a = cl.asset, L = [];
     L.push('<?xml version="1.0" encoding="UTF-8"?>');
-    L.push('<!--Converted by Ferret from ' + xmlEsc(baseName(cl.fileName)) + '.cklb-->');
+    // XML comments cannot contain two consecutive hyphens.
+    var source = xmlEsc(baseName(cl.fileName)).replace(/-(?=-)/g, '- ');
+    L.push('<!--Converted by Ferret from ' + source + '.cklb-->');
     L.push('<CHECKLIST>', '\t<ASSET>');
     ASSET_FIELDS.forEach(function (f) {
       var v = a[f];
@@ -857,7 +869,7 @@
     });
   }
 
-  function ruleTableHtml(rows) {
+  function ruleTableHtml(rows, showStig) {
     var present = CHANGE_ORDER.filter(function (k) { return rows.some(function (r) { return r.change === k; }); });
     var h = '<div class="tools"><input id="filter" placeholder="Filter: V-2532, CAT I, password..." oninput="flt()">' +
       present.map(function (k) { return '<button class="chip" data-c="' + htmlEsc(k) + '" onclick="chip(this)">' + htmlEsc(k) + '</button>'; }).join('') + '</div>';
@@ -866,7 +878,7 @@
       h += '<tr data-c="' + htmlEsc(r.change) + '"><td class="nw"><span class="tag ' + (CHANGE_CLASS[r.change] || 'info') + '">' + htmlEsc(r.change) + '</span></td>' +
         '<td class="nw">' + htmlEsc(r.vulnNum) + '</td><td class="nw">' + htmlEsc(r.ruleVer) + '</td><td class="nw">' + htmlEsc(r.cat) + '</td>' +
         '<td class="nw">' + htmlEsc(STATUS_LABEL[r.oldStatus] || r.oldStatus) + '</td><td class="nw">' + htmlEsc(STATUS_LABEL[r.newStatus] || r.newStatus) + '</td>' +
-        '<td>' + htmlEsc(r.title) + (r.note ? '<br><span class="note">' + htmlEsc(r.note) + '</span>' : '') + '</td></tr>';
+        '<td>' + htmlEsc(r.title) + (showStig ? '<br><span class="note">' + htmlEsc(r.stig) + '</span>' : '') + (r.note ? '<br><span class="note">' + htmlEsc(r.note) + '</span>' : '') + '</td></tr>';
     });
     return h + '</tbody></table>';
   }
@@ -901,7 +913,7 @@
       (res.carryStatus ? ', ' + res.stats.statuses + ' statuses' : '') + (res.stats.revised ? '. Rules with revised text: ' + res.stats.revised : '') + '.</div>';
     body += '<h2>Open items by severity</h2>' + catTableHtml(res.rows);
     var rows = o.changesOnly ? res.rows.filter(function (r) { return ['Unchanged', 'Not Re-checked', 'Still Not Reviewed', 'Still Open'].indexOf(r.change) < 0; }) : res.rows;
-    body += '<h2>' + (o.changesOnly ? 'Changed rules' : 'All rules') + ' (' + rows.length + ')</h2>' + ruleTableHtml(rows);
+    body += '<h2>' + (o.changesOnly ? 'Changed rules' : 'All rules') + ' (' + rows.length + ')</h2>' + ruleTableHtml(rows, res.stigs.length > 1);
     return reportShell('STIG Delta Report', res.host ? res.host : (res.newName || ''), body, o.logoSvg);
   }
 
@@ -921,7 +933,7 @@
     var all = [];
     results.forEach(function (r) { r.res.rows.forEach(function (x) { var y = Object.assign({}, x); y.title = '[' + (r.res.host || r.name) + '] ' + x.title; all.push(y); }); });
     var changed = all.filter(function (r) { return ['Unchanged', 'Not Re-checked', 'Still Not Reviewed'].indexOf(r.change) < 0; });
-    body += '<h2>Changed and open rules across all checklists (' + changed.length + ')</h2>' + ruleTableHtml(changed);
+    body += '<h2>Changed and open rules across all checklists (' + changed.length + ')</h2>' + ruleTableHtml(changed, results.some(function (r) { return r.res.stigs.length > 1; }));
     return reportShell('STIG Batch Merge Report', results.length + ' checklists', body, o.logoSvg);
   }
 

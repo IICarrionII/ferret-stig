@@ -86,7 +86,9 @@ If Windows blocks the scripts, launch through the `.bat` (it passes `-ExecutionP
 
 ## Testing
 
-On Windows, double-click `cli\tests\Run-Tests.bat` to run the PowerShell self-test (45 checks) on Windows PowerShell 5.1, and on PowerShell 7 if it's installed. On macOS/Linux run `pwsh ./cli/tests/Test-Ferret.ps1`. `cli\tests\Start-FerretSandbox.bat` runs the same tests inside Windows Sandbox with networking turned off.
+On Windows, double-click `cli\tests\Run-Tests.bat` to run the PowerShell self-test (48 checks) on Windows PowerShell 5.1, and on PowerShell 7 if it's installed. On macOS/Linux run `pwsh ./cli/tests/Test-Ferret.ps1`. `cli\tests\Start-FerretSandbox.bat` runs the same tests inside Windows Sandbox with networking turned off.
+
+`node --test dev/test/stress.test.js` runs the large and multi-STIG engine tests (no extra packages needed).
 
 GitHub Actions runs the self-test on Windows PowerShell 5.1 and PowerShell 7 (Windows, macOS, Linux), plus the browser tests, on every push. [docs/WINDOWS-TESTING.md](docs/WINDOWS-TESTING.md) covers setting up a Windows VM on a Mac.
 

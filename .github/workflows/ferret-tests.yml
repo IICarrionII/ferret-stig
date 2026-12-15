@@ -45,6 +45,7 @@ jobs:
       - run: npm install --no-save @xmldom/xmldom puppeteer-core
       - run: python3 dev/test/make_fixtures.py
       - run: node --test dev/test/core.test.js
+      - run: node --test dev/test/stress.test.js
       - name: Build matches committed Ferret.html
         run: python3 dev/build/build.py && cmp dev/dist/Ferret.html Ferret.html
       - run: node dev/test/e2e.js
