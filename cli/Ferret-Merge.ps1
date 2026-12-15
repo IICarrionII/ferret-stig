@@ -491,7 +491,7 @@ foreach ($newStig in $newIStigs) {
         }
 
         $oldVuln = $match.Node
-        [void]($matchedOldNodes[$oldVuln.GetHashCode()] = $true)
+        [void]($matchedOldNodes[$oldVuln] = $true)
 
         $oldStatus = Get-ChildText $oldVuln 'STATUS'
 
@@ -553,7 +553,7 @@ foreach ($newStig in $newIStigs) {
     # Rules that existed last month but are gone from the new benchmark.
     if ($null -ne $oldStig) {
         foreach ($oldVuln in $oldStig.SelectNodes('VULN')) {
-            if ($matchedOldNodes.ContainsKey($oldVuln.GetHashCode())) { continue }
+            if ($matchedOldNodes.ContainsKey($oldVuln)) { continue }
             [void]$rows.Add([pscustomobject]@{
                 Stig       = Get-StigLabel $newInfo
                 VulnNum    = Get-StigData $oldVuln 'Vuln_Num'
@@ -721,7 +721,8 @@ tr:nth-child(even) td{background:#fafafa}
         $cls = $changeClass[$r.Change]
         if (-not $cls) { $cls = 'info' }
         $noteHtml = ''
-        if (-not (Test-Blank $r.Note)) { $noteHtml = '<br><span class="note">' + (ConvertTo-HtmlText $r.Note) + '</span>' }
+        if ($stigSummaries.Count -gt 1) { $noteHtml = '<br><span class="note">' + (ConvertTo-HtmlText $r.Stig) + '</span>' }
+        if (-not (Test-Blank $r.Note)) { $noteHtml += '<br><span class="note">' + (ConvertTo-HtmlText $r.Note) + '</span>' }
         [void]$sb.AppendLine(('<tr><td class="nowrap"><span class="tag {0}">{1}</span></td><td class="nowrap">{2}</td><td class="nowrap">{3}</td><td class="nowrap">{4}</td><td class="nowrap">{5}</td><td class="nowrap">{6}</td><td>{7}{8}</td></tr>' -f `
             $cls,
             (ConvertTo-HtmlText $r.Change),

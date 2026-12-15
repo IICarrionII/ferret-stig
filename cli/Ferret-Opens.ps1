@@ -106,7 +106,10 @@ if ($null -eq $doc.DocumentElement -or $doc.DocumentElement.Name -ne 'CHECKLIST'
 $kept = New-Object System.Collections.ArrayList
 $removed = 0
 
-foreach ($iStig in $doc.SelectNodes('/CHECKLIST/STIGS/iSTIG')) {
+$sections = $doc.SelectNodes('/CHECKLIST/STIGS/iSTIG')
+foreach ($iStig in $sections) {
+    $stigId = Get-ChildText $iStig "STIG_INFO/SI_DATA[SID_NAME='stigid']/SID_DATA"
+    if (-not $stigId) { $stigId = Get-ChildText $iStig "STIG_INFO/SI_DATA[SID_NAME='title']/SID_DATA" }
     foreach ($vuln in @($iStig.SelectNodes('VULN'))) {
         $st = Get-ChildText $vuln 'STATUS'
         $catLabel = Get-CatLabel (Get-StigData $vuln 'Severity') (Get-ChildText $vuln 'SEVERITY_OVERRIDE')
@@ -116,6 +119,7 @@ foreach ($iStig in $doc.SelectNodes('/CHECKLIST/STIGS/iSTIG')) {
 
         if ($keep) {
             [void]$kept.Add([pscustomobject]@{
+                Stig      = $stigId
                 VulnNum   = Get-StigData $vuln 'Vuln_Num'
                 RuleVer   = Get-StigData $vuln 'Rule_Ver'
                 Cat       = "CAT $catLabel"
@@ -170,7 +174,9 @@ Write-Host ("  Dropped    : {0} rules" -f $removed)
 Write-Host ("  Worklist   -> {0}" -f $Out) -ForegroundColor Green
 
 if ($Csv) {
-    $kept | Select-Object VulnNum, RuleVer, Cat, Status, RuleTitle, Details, Comments |
+    $columns = @('VulnNum', 'RuleVer', 'Cat', 'Status', 'RuleTitle', 'Details', 'Comments')
+    if ($sections.Count -gt 1) { $columns += 'Stig' }
+    $kept | Select-Object -Property $columns |
         Export-Csv -LiteralPath $Csv -NoTypeInformation -Encoding UTF8
     Write-Host ("  CSV        -> {0}" -f $Csv) -ForegroundColor Green
 }

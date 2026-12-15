@@ -196,6 +196,8 @@ body.no-tips .tip{display:none}
 .tour-nav .d{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--line);margin-right:5px}
 .tour-nav .d.on{background:var(--amber)}
 @media (max-width:860px){.side{width:64px}.brand b,.brand span,.nav h4,.nav .lbl,.side-foot span{display:none}.nav button{justify-content:center}.page{padding:18px}.wk-list{width:100%;max-width:none}.wk-body{flex-direction:column}}
+
+.slot[aria-busy="true"] { cursor: progress; opacity: .7; }
 </style>
 </head>
 <body>
@@ -657,6 +659,8 @@ body.no-tips .tip{display:none}
         <h1>Help</h1>
         <p class="lead">Ferret is a single HTML file. Copy it anywhere (a share, a USB stick, an airgapped box) and open it in Edge, Chrome, Firefox or Safari. It makes no network connections; your checklists never leave the computer.</p>
         <h3>Getting started</h3>
+        <p>For checklists with multiple STIGs, use the STIG name or ID in the editor search to narrow the list. Worklists and reports show the STIG alongside each rule.</p>
+        <p>Changing files or options clears that page’s results and downloads. Run the operation again to refresh them. Full scan selects new release mode when both files are loaded and every new rule is Not Reviewed. Once you change the checkbox yourself, Ferret keeps your choice until you reload the page.</p>
         <ol>
           <li><b>Pull the opens.</b> Drop last month's completed checklist on Step 1 and click Build worklist.</li>
           <li><b>Work the findings.</b> Click "Work them here". Go rule by rule: press <kbd class="k">1</kbd>-<kbd class="k">4</kbd> to set the status, type your finding details and comments, <kbd class="k">J</kbd> for the next rule.</li>
@@ -958,7 +962,7 @@ body.no-tips .tip{display:none}
     },
     remove: function () {
       var arr = this.stig.raw.rules, i = arr.indexOf(this.obj);
-      if (i >= 0) arr.splice(i, 1);
+      if (i >= 0) { arr.splice(i, 1); this.stig.raw.size = arr.length; }
     }
   };
 
@@ -1067,14 +1071,24 @@ body.no-tips .tip{display:none}
       return a;
     },
     get host() { var a = this.asset; return a.HOST_NAME || a.HOST_FQDN || a.HOST_IP || ''; },
-    get rules() { var out = []; this.stigs.forEach(function (s) { out = out.concat(s.rules); }); return out; },
+    get rules() { var out = []; this.stigs.forEach(function (s) { s.rules.forEach(function (r) { out.push(r); }); }); return out; },
     clone: function () {
       return this.format === 'ckl' ? parseCkl(this.serialize(), this.fileName) : parseCklb(this.serialize(), this.fileName);
     },
     // Remove every rule for which keep(rule) is false.
     filterRules: function (keep) {
       var removed = 0;
-      this.rules.forEach(function (r) { if (!keep(r)) { r.remove(); removed++; } });
+      if (this.format === 'cklb') {
+        // Compact once per STIG instead of searching and splicing for every removal.
+        this.stigs.forEach(function (s) {
+          var kept = s.rules.filter(function (r) { return keep(r); });
+          removed += s.rules.length - kept.length;
+          s.raw.rules = kept.map(function (r) { return r.obj; });
+          s.raw.size = kept.length;
+        });
+      } else {
+        this.rules.forEach(function (r) { if (!keep(r)) { r.remove(); removed++; } });
+      }
       this._load();
       return removed;
     },
@@ -1186,11 +1200,11 @@ body.no-tips .tip{display:none}
     }
 
     var paired = pairStigs(out.stigs, src.stigs);
-    var usedSrc = [];
+    var usedSrc = new Set();
 
     out.stigs.forEach(function (stig, i) {
       var other = paired[i];
-      if (other) usedSrc.push(other);
+      if (other) usedSrc.add(other);
       var label = stig.label;
       var bench = false;
       if (!other) {
@@ -1203,7 +1217,7 @@ body.no-tips .tip{display:none}
       stigs.push({ label: label, oldLabel: other ? other.label : '', benchmarkChanged: bench });
 
       var ix = indexRules(other);
-      var matched = [];
+      var matched = new Set();
 
       stig.rules.forEach(function (r) {
         var m = other ? findMatch(ix, r) : null;
@@ -1228,7 +1242,7 @@ body.no-tips .tip{display:none}
         }
 
         var o = m.rule;
-        matched.push(o);
+        matched.add(o);
 
         if (partial) {
           // r = OLD (in output), o = re-checked NEW
@@ -1274,7 +1288,7 @@ body.no-tips .tip{display:none}
 
       if (!partial && other) {
         other.rules.forEach(function (o) {
-          if (matched.indexOf(o) >= 0) return;
+          if (matched.has(o)) return;
           rows.push({
             stig: label, vulnNum: o.vulnNum, ruleVer: o.ruleVer, title: o.title, cat: o.cat,
             oldStatus: o.status, newStatus: '', change: 'Removed Rule', matchedBy: '', carried: false,
@@ -1286,11 +1300,11 @@ body.no-tips .tip{display:none}
 
     if (partial) {
       src.stigs.forEach(function (s) {
-        if (usedSrc.indexOf(s) < 0) warnings.push('Re-checked STIG "' + s.label + '" is not in the full checklist and was ignored.');
+        if (!usedSrc.has(s)) warnings.push('Re-checked STIG "' + s.label + '" is not in the full checklist and was ignored.');
       });
     } else {
       src.stigs.forEach(function (s) {
-        if (usedSrc.indexOf(s) < 0) warnings.push('"' + s.label + '" is in the OLD checklist but not the NEW one; it is not in the merged file.');
+        if (!usedSrc.has(s)) warnings.push('"' + s.label + '" is in the OLD checklist but not the NEW one; it is not in the merged file.');
       });
     }
 
@@ -1344,7 +1358,9 @@ body.no-tips .tip{display:none}
     if (cl.format === 'ckl') return cl.clone();
     var a = cl.asset, L = [];
     L.push('<?xml version="1.0" encoding="UTF-8"?>');
-    L.push('<!--Converted by Ferret from ' + xmlEsc(baseName(cl.fileName)) + '.cklb-->');
+    // XML comments cannot contain two consecutive hyphens.
+    var source = xmlEsc(baseName(cl.fileName)).replace(/-(?=-)/g, '- ');
+    L.push('<!--Converted by Ferret from ' + source + '.cklb-->');
     L.push('<CHECKLIST>', '\t<ASSET>');
     ASSET_FIELDS.forEach(function (f) {
       var v = a[f];
@@ -1602,7 +1618,7 @@ body.no-tips .tip{display:none}
     });
   }
 
-  function ruleTableHtml(rows) {
+  function ruleTableHtml(rows, showStig) {
     var present = CHANGE_ORDER.filter(function (k) { return rows.some(function (r) { return r.change === k; }); });
     var h = '<div class="tools"><input id="filter" placeholder="Filter: V-2532, CAT I, password..." oninput="flt()">' +
       present.map(function (k) { return '<button class="chip" data-c="' + htmlEsc(k) + '" onclick="chip(this)">' + htmlEsc(k) + '</button>'; }).join('') + '</div>';
@@ -1611,7 +1627,7 @@ body.no-tips .tip{display:none}
       h += '<tr data-c="' + htmlEsc(r.change) + '"><td class="nw"><span class="tag ' + (CHANGE_CLASS[r.change] || 'info') + '">' + htmlEsc(r.change) + '</span></td>' +
         '<td class="nw">' + htmlEsc(r.vulnNum) + '</td><td class="nw">' + htmlEsc(r.ruleVer) + '</td><td class="nw">' + htmlEsc(r.cat) + '</td>' +
         '<td class="nw">' + htmlEsc(STATUS_LABEL[r.oldStatus] || r.oldStatus) + '</td><td class="nw">' + htmlEsc(STATUS_LABEL[r.newStatus] || r.newStatus) + '</td>' +
-        '<td>' + htmlEsc(r.title) + (r.note ? '<br><span class="note">' + htmlEsc(r.note) + '</span>' : '') + '</td></tr>';
+        '<td>' + htmlEsc(r.title) + (showStig ? '<br><span class="note">' + htmlEsc(r.stig) + '</span>' : '') + (r.note ? '<br><span class="note">' + htmlEsc(r.note) + '</span>' : '') + '</td></tr>';
     });
     return h + '</tbody></table>';
   }
@@ -1646,7 +1662,7 @@ body.no-tips .tip{display:none}
       (res.carryStatus ? ', ' + res.stats.statuses + ' statuses' : '') + (res.stats.revised ? '. Rules with revised text: ' + res.stats.revised : '') + '.</div>';
     body += '<h2>Open items by severity</h2>' + catTableHtml(res.rows);
     var rows = o.changesOnly ? res.rows.filter(function (r) { return ['Unchanged', 'Not Re-checked', 'Still Not Reviewed', 'Still Open'].indexOf(r.change) < 0; }) : res.rows;
-    body += '<h2>' + (o.changesOnly ? 'Changed rules' : 'All rules') + ' (' + rows.length + ')</h2>' + ruleTableHtml(rows);
+    body += '<h2>' + (o.changesOnly ? 'Changed rules' : 'All rules') + ' (' + rows.length + ')</h2>' + ruleTableHtml(rows, res.stigs.length > 1);
     return reportShell('STIG Delta Report', res.host ? res.host : (res.newName || ''), body, o.logoSvg);
   }
 
@@ -1666,7 +1682,7 @@ body.no-tips .tip{display:none}
     var all = [];
     results.forEach(function (r) { r.res.rows.forEach(function (x) { var y = Object.assign({}, x); y.title = '[' + (r.res.host || r.name) + '] ' + x.title; all.push(y); }); });
     var changed = all.filter(function (r) { return ['Unchanged', 'Not Re-checked', 'Still Not Reviewed'].indexOf(r.change) < 0; });
-    body += '<h2>Changed and open rules across all checklists (' + changed.length + ')</h2>' + ruleTableHtml(changed);
+    body += '<h2>Changed and open rules across all checklists (' + changed.length + ')</h2>' + ruleTableHtml(changed, results.some(function (r) { return r.res.stigs.length > 1; }));
     return reportShell('STIG Batch Merge Report', results.length + ' checklists', body, o.logoSvg);
   }
 
@@ -1742,6 +1758,7 @@ var FERRET_SAMPLES = {"old.ckl": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!
     var el = document.getElementById(id);
     var self = this;
     this.el = el; this.files = []; this.multi = !!multi; this.label = label; this.hint = hint; this.onChange = onChange;
+    this.generation = 0; this.pending = 0;
     el.classList.add('slot');
     el.addEventListener('click', function (e) {
       if (e.target.closest('.x')) return;
@@ -1780,17 +1797,48 @@ var FERRET_SAMPLES = {"old.ckl": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!
   Slot.prototype.load = function (fileList) {
     var self = this, files = [].slice.call(fileList || []);
     if (!files.length) return;
-    if (!this.multi) files = files.slice(0, 1);
+    // A replacement supersedes older reads. Multi-file drops are additive until cleared.
+    if (!this.multi) { files = files.slice(0, 1); this.generation++; this.pending = 0; }
+    var generation = this.generation;
+    this.pending++;
+    clearResult(this.el);
+    this.updateBusy();
     Promise.all(files.map(function (f) { return readFile(f).catch(function (e) { return e; }); })).then(function (res) {
+      if (generation !== self.generation) return;
+      self.pending--;
       var good = res.filter(function (r) { return !(r instanceof Error); });
       var bad = res.filter(function (r) { return r instanceof Error; });
       if (bad.length) toast(bad.map(function (b) { return b.message; }).join(' '));
-      if (good.length) self.set(self.multi ? self.files.concat(good) : good);
+      if (good.length) self.applyFiles(self.multi ? self.files.concat(good) : good);
+      else { self.input.value = ''; self.updateBusy(); }
     });
   };
+  // Downloads close over the generated output. Remove them with the report.
+  function clearResult(control) {
+    var out = $('.result', control.closest('.page'));
+    if (!out) return;
+    out.textContent = '';
+    if (out.id === 'res-opens') lastOpens = null;
+  }
+  $$('.page .opts').forEach(function (opts) {
+    opts.addEventListener('change', function () { clearResult(opts); });
+  });
+
+  Slot.prototype.updateBusy = function () {
+    var page = this.el.closest('.page'), run = $('button[id^="run-"]', page);
+    this.el.setAttribute('aria-busy', this.pending ? 'true' : 'false');
+    run.disabled = !!$('.slot[aria-busy="true"]', page) ||
+      (run.id === 'run-batch' && (!batchPairs || !batchPairs.pairs.length));
+  };
   Slot.prototype.set = function (list) {
+    this.generation++; this.pending = 0;
+    this.applyFiles(list);
+  };
+  Slot.prototype.applyFiles = function (list) {
+    clearResult(this.el);
     this.files = list; this.render();
     if (this.onChange) this.onChange(this);
+    this.updateBusy();
   };
   Object.defineProperty(Slot.prototype, 'value', { get: function () { return this.files[0] || null; } });
 
@@ -1869,7 +1917,7 @@ var FERRET_SAMPLES = {"old.ckl": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!
         '</div><div class="actions"><button class="btn primary" data-a="work">Work them here &rarr;</button><button class="btn" data-a="dl">Download ' + esc(res.name) + '</button><button class="btn" data-a="csv">Worklist CSV</button></div>' +
         '<p style="color:var(--mut);font-size:12.5px;margin:12px 0 0">Prefer STIG Viewer? Download the file, work it there, then use Step 3. The full checklist is already loaded into Step 3 for you.</p></div>' +
         '<div class="panel"><table class="t"><tr><th>Vuln ID</th><th>CAT</th><th>Status</th><th>Rule</th></tr>' +
-        res.kept.map(function (k) { return '<tr><td>' + esc(k.vulnNum) + '</td><td>' + esc(k.cat) + '</td><td><span class="tag st-' + esc(k.status) + '">' + esc(SL[k.status] || k.status) + '</span></td><td>' + esc(k.title) + '</td></tr>'; }).join('') + '</table></div>';
+        res.kept.map(function (k) { return '<tr><td>' + esc(k.vulnNum) + '</td><td>' + esc(k.cat) + '</td><td><span class="tag st-' + esc(k.status) + '">' + esc(SL[k.status] || k.status) + '</span></td><td>' + esc(k.title) + (cl.stigs.length > 1 ? '<br><small>' + esc(k.stig) + '</small>' : '') + '</td></tr>'; }).join('') + '</table></div>';
       out.innerHTML = h;
       out.querySelector('[data-a=dl]').onclick = function () { saveChecklist(res.output, res.name); };
       out.querySelector('[data-a=csv]').onclick = function () { download(F.baseName(res.name) + '.csv', F.toCsv(res.kept, F.WORKLIST_COLS), 'text/csv'); };
@@ -1901,7 +1949,7 @@ var FERRET_SAMPLES = {"old.ckl": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!
       if (st === 'edited' ? !W.edited.has(r) : st && (r.status || 'Not_Reviewed') !== st) return false;
       if (cat && r.cat !== cat) return false;
       if (q) {
-        var hay = (r.vulnNum + ' ' + r.ruleVer + ' ' + r.ruleId + ' ' + r.title + ' ' + r.comments + ' ' + r.details).toLowerCase();
+        var hay = (r.stig.id + ' ' + r.stig.title + ' ' + r.vulnNum + ' ' + r.ruleVer + ' ' + r.ruleId + ' ' + r.title + ' ' + r.comments + ' ' + r.details).toLowerCase();
         if (hay.indexOf(q) < 0) return false;
       }
       return true;
@@ -1917,7 +1965,7 @@ var FERRET_SAMPLES = {"old.ckl": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!
 
   function rowHtml(r, i) {
     return '<div class="wk-row' + (i === W.sel ? ' sel' : '') + '" data-i="' + i + '"><div class="v">' + esc(r.vulnNum) + (W.edited.has(r) ? '<span class="dot" title="Edited"></span>' : '') +
-      '</div><div>' + esc(r.cat.replace('CAT ', '')) + '</div><div class="t">' + esc(r.title) + '</div>' +
+      '</div><div>' + esc(r.cat.replace('CAT ', '')) + '</div><div class="t">' + esc(r.title) + (W.cl.stigs.length > 1 ? '<br><small>' + esc(r.stig.id || r.stig.title) + '</small>' : '') + '</div>' +
       '<div class="s"><span class="tag st-' + esc(r.status || 'Not_Reviewed') + '">' + esc(SL[r.status || 'Not_Reviewed']) + '</span></div></div>';
   }
 
@@ -1953,7 +2001,12 @@ var FERRET_SAMPLES = {"old.ckl": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!
     var d = r.data();
     function ref(title, text, open) { return text ? '<details class="ref"' + (open ? ' open' : '') + '><summary>' + title + '</summary><div class="body">' + esc(text) + '</div></details>' : ''; }
     var st = r.status || 'Not_Reviewed';
-    var h = '<div class="wk-ids"><span class="tag ' + (r.cat === 'CAT I' ? 'bad' : r.cat === 'CAT II' ? 'warn' : 'mute') + '">' + esc(r.cat) + '</span><b>' + esc(r.vulnNum) + '</b><span>' + esc(r.ruleVer) + '</span><span>' + esc(r.ruleId) + '</span>' +
+    function updateCat() {
+      var badge = $('#wk-detail .wk-ids .tag');
+      badge.textContent = r.cat;
+      badge.className = 'tag ' + (r.cat === 'CAT I' ? 'bad' : r.cat === 'CAT II' ? 'warn' : 'mute');
+    }
+    var h = '<div class="wk-ids"><span class="tag"></span><b>' + esc(r.vulnNum) + '</b><span>' + esc(r.ruleVer) + '</span><span>' + esc(r.ruleId) + '</span>' +
       (W.cl.stigs.length > 1 ? '<span>· ' + esc(r.stig.title) + '</span>' : '') + '</div>' +
       '<h2>' + esc(r.title) + '</h2>' +
       '<div class="seg" id="wk-seg">' + F.STATUSES.map(function (s, k) {
@@ -1966,11 +2019,16 @@ var FERRET_SAMPLES = {"old.ckl": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!
       ref('Discussion', d.Vuln_Discuss) + ref('Check', d.Check_Content, true) + ref('Fix', d.Fix_Text) +
       ref('References', ['Group: ' + (d.Group_Title || ''), (d.CCI_REF || []).length ? 'CCI: ' + d.CCI_REF.join(', ') : '', (d.LEGACY_ID || []).length ? 'Legacy: ' + d.LEGACY_ID.join(', ') : ''].filter(Boolean).join('\n'));
     var det = $('#wk-detail'); det.innerHTML = h; det.scrollTop = 0;
+    updateCat();
     $('#wk-sev').value = r.sevOverride || '';
     $$('#wk-seg button').forEach(function (b) { b.onclick = function () { setStatus(b.getAttribute('data-s')); }; });
     $('#wk-details').oninput = function () { r.details = this.value; markEdited(r); };
     $('#wk-comments').oninput = function () { r.comments = this.value; markEdited(r); };
-    $('#wk-sev').onchange = function () { r.sevOverride = this.value; if (!this.value) r.sevJustification = ''; markEdited(r); refreshRow(W.sel); };
+    $('#wk-sev').onchange = function () {
+      r.sevOverride = this.value;
+      if (!this.value) { r.sevJustification = ''; $('#wk-just').value = ''; }
+      markEdited(r); updateCat(); refreshRow(W.sel);
+    };
     $('#wk-just').oninput = function () { r.sevJustification = this.value; markEdited(r); };
     $$('#wk-detail textarea, #wk-detail input').forEach(function (t) { t.addEventListener('change', function () { refreshRow(W.sel); }); });
   }
@@ -2059,14 +2117,17 @@ var FERRET_SAMPLES = {"old.ckl": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!
 
   // -------------------------------------------------------- full merge --
 
-  new Slot('slot-m-old', 'OLD checklist (last month)', 'Source of your comments, details and justifications.');
-  new Slot('slot-m-new', 'NEW checklist (scan or new release)', 'Source of the current statuses.', false, function (s) {
-    var cl = s.value, o = slots['slot-m-old'] && slots['slot-m-old'].value;
-    if (cl && o && cl.summary().byStatus.Not_Reviewed === cl.rules.length && !$('#m-carry').checked) {
-      $('#m-carry').checked = true;
-      toast('The new checklist is blank, so "new STIG release" mode is on.');
-    }
-  });
+  var carry = $('#m-carry'), carryManual = false;
+  carry.addEventListener('change', function () { carryManual = true; });
+  function updateReleaseMode() {
+    if (carryManual) return;
+    var cl = slots['slot-m-new'].value;
+    var blank = !!(slots['slot-m-old'].value && cl && cl.summary().byStatus.Not_Reviewed === cl.rules.length);
+    if (blank && !carry.checked) toast('The new checklist is blank, so "new STIG release" mode is on.');
+    carry.checked = blank;
+  }
+  new Slot('slot-m-old', 'OLD checklist (last month)', 'Source of your comments, details and justifications.', false, updateReleaseMode);
+  new Slot('slot-m-new', 'NEW checklist (scan or new release)', 'Source of the current statuses.', false, updateReleaseMode);
   $('#run-merge').onclick = function () {
     var out = $('#res-merge'), o = slots['slot-m-old'].value, n = slots['slot-m-new'].value;
     if (!o || !n) { out.innerHTML = errHtml('Add both checklists first.'); return; }
@@ -2083,14 +2144,13 @@ var FERRET_SAMPLES = {"old.ckl": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!
   function updatePairs() {
     var olds = slots['slot-b-old'] ? slots['slot-b-old'].files : [], news = slots['slot-b-new'] ? slots['slot-b-new'].files : [];
     var box = $('#b-pairs');
-    if (!olds.length || !news.length) { box.innerHTML = ''; $('#run-batch').disabled = true; batchPairs = null; return; }
+    if (!olds.length || !news.length) { box.innerHTML = ''; batchPairs = null; return; }
     batchPairs = F.pairBatch(olds, news);
     var h = '<h3>' + batchPairs.pairs.length + ' pairs</h3><table class="t"><tr><th>Old</th><th>New</th><th>Matched by</th></tr>' +
       batchPairs.pairs.map(function (p) { return '<tr><td>' + esc(p.old.fileName) + '</td><td>' + esc(p.new.fileName) + '</td><td>' + esc(p.how) + '</td></tr>'; }).join('') + '</table>';
     if (batchPairs.unmatchedNew.length) h += '<div class="msg warn">No partner for: ' + batchPairs.unmatchedNew.map(function (c) { return esc(c.fileName); }).join(', ') + '. They will be skipped.</div>';
     if (batchPairs.unmatchedOld.length) h += '<div class="msg info">Old checklists with no new partner (skipped): ' + batchPairs.unmatchedOld.map(function (c) { return esc(c.fileName); }).join(', ') + '</div>';
     box.innerHTML = h;
-    $('#run-batch').disabled = !batchPairs.pairs.length;
   }
   new Slot('slot-b-old', 'OLD checklists', 'Last month, one per host.', true, updatePairs);
   new Slot('slot-b-new', 'NEW checklists', 'This month\'s scans or worked opens.', true, updatePairs);

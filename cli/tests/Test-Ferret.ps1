@@ -162,6 +162,29 @@ try {
     Check ($n2 -like '*revised*re-verify*') 'revised rule asks to re-verify'
 
     # ------------------------------------------------------------------
+    Section 'Multiple STIGs with the same rule identifiers'
+    $multi = Load-Xml (S 'old.ckl')
+    $second = $multi.SelectSingleNode('//iSTIG').CloneNode($true)
+    $second.SelectSingleNode("STIG_INFO/SI_DATA[SID_NAME='stigid']/SID_DATA").InnerText = 'QA_Second'
+    $second.SelectSingleNode("STIG_INFO/SI_DATA[SID_NAME='title']/SID_DATA").InnerText = 'Second & QA'
+    [void]$multi.SelectSingleNode('//STIGS').AppendChild($second)
+    $multi.Save((T 'multi.ckl'))
+    [void](Invoke-Ferret $OpensScript @{ Path = (T 'multi.ckl'); Out = (T 'multi_opens.ckl'); Csv = (T 'multi.csv') })
+    $workRows = @(Import-Csv (T 'multi.csv'))
+    Check ($workRows.Count -eq 10 -and @($workRows | Where-Object { $_.Stig -eq 'QA_Second' }).Count -eq 5) 'multi-STIG CSV identifies the source STIG'
+    $subset = Load-Xml (T 'multi_opens.ckl')
+    $sections = $subset.SelectSingleNode('//STIGS')
+    $edited = $sections.SelectSingleNode('iSTIG[2]')
+    $edited.SelectSingleNode('VULN[1]/COMMENTS').InnerText = 'Second only'
+    [void]$sections.PrependChild($edited)
+    $subset.Save((T 'multi_worked.ckl'))
+    [void](Invoke-Ferret $MergeScript @{ Old = (T 'multi.ckl'); New = (T 'multi_worked.ckl'); Partial = $true; Out = (T 'multi_back.ckl'); Report = (T 'multi.html') })
+    $back = Load-Xml (T 'multi_back.ckl')
+    Check ($back.SelectSingleNode('//iSTIG[1]/VULN[1]/COMMENTS').InnerText -eq 'POAM-0042 opened.' -and
+        $back.SelectSingleNode('//iSTIG[2]/VULN[1]/COMMENTS').InnerText -eq 'Second only') 'reordered edits stay in the right STIG'
+    $reportText = [System.IO.File]::ReadAllText((T 'multi.html'))
+    Check (([regex]::Matches($reportText, 'Second &amp; QA')).Count -ge 12) 'report identifies the STIG on each rule'
+
     Section 'Safety checks'
     $w = Invoke-Ferret $MergeScript @{ Old = (S 'other_host.ckl'); New = (S 'new.ckl'); Out = (T 'mismatch.ckl'); NoReport = $true }
     Check (@($w | Where-Object { $_ -like '*Host names do not match*' }).Count -eq 1) 'host name mismatch warns'

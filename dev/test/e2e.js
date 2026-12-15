@@ -131,6 +131,24 @@ async function waitFile(name, ms = 4000) {
   const cklb = await waitFile('old.cklb');
   check(cklb && JSON.parse(fs.readFileSync(cklb, 'utf8')).stigs[0].rules.length === 12, 'CKL converts to valid CKLB');
   await page.screenshot({ path: path.join(SHOTS, '7-convert.png'), fullPage: true });
+  await page.click('#res-conv [data-i="1"]');
+  const ckl = await waitFile('old.ckl');
+  const xml = ckl && fs.readFileSync(ckl, 'utf8');
+  check(xml && (xml.match(/<VULN>/g) || []).length === 12 && xml.includes('Mitigated by device control.'), 'CKLB to CKL retains rules and severity justification');
+  await page.click('#res-conv [data-a=zip]');
+  const converted = await waitFile('Ferret_converted.zip');
+  if (converted && ckl && cklb) {
+    require('child_process').execFileSync('python3', ['-c', [
+      'from pathlib import Path',
+      'import sys, zipfile',
+      'with zipfile.ZipFile(sys.argv[1]) as z:',
+      '    assert z.testzip() is None',
+      '    assert sorted(z.namelist()) == ["old.ckl", "old.cklb"]',
+      '    for p in map(Path, sys.argv[2:]):',
+      '        assert z.read(p.name) == p.read_bytes()',
+    ].join('\n'), converted, ckl, cklb]);
+  }
+  check(!!(converted && ckl && cklb), 'Conversion ZIP matches individual downloads');
 
   // ---- Dark mode + help
   await page.click('#theme'); await page.click('[data-go=work]'); await sleep(200);
@@ -138,6 +156,13 @@ async function waitFile(name, ms = 4000) {
   await page.click('#theme');
   await page.click('[data-go=help]');
   await page.screenshot({ path: path.join(SHOTS, '9-help.png'), fullPage: true });
+
+  await page.reload();
+  const pending = await page.evaluate(require('./pending-reads'));
+  pending.forEach(([ok, label]) => check(ok, label));
+  await page.reload();
+  const regressions = await page.evaluate(require('./ui-regressions'));
+  regressions.forEach(label => check(true, label));
 
   check(errors.length === 0, 'no console errors or network requests' + (errors.length ? ': ' + errors.join(' | ') : ''));
   await browser.close();

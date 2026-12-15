@@ -188,3 +188,5 @@ body.no-tips .tip{display:none}
 .tour-nav .d{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--line);margin-right:5px}
 .tour-nav .d.on{background:var(--amber)}
 @media (max-width:860px){.side{width:64px}.brand b,.brand span,.nav h4,.nav .lbl,.side-foot span{display:none}.nav button{justify-content:center}.page{padding:18px}.wk-list{width:100%;max-width:none}.wk-body{flex-direction:column}}
+
+.slot[aria-busy="true"] { cursor: progress; opacity: .7; }
